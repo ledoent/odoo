@@ -37,5 +37,5 @@ license = 'LGPL-3'
 nt_service_name = "odoo-server-" + series.replace('~','-')
 
 MIN_PY_VERSION = (3, 12)
-MAX_PY_VERSION = (3, 14)
+MAX_PY_VERSION = (3, 15)
 MIN_PG_VERSION = 16
