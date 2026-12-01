@@ -415,7 +415,7 @@ def get_resource_from_path(path: str) -> tuple[str, str, str] | None:
     for adpath in sorted_paths:
         # force trailing separator
         adpath = os.path.join(adpath, "")
-        if os.path.commonprefix([adpath, path]) == adpath:
+        if path.startswith(adpath):
             resource = path.replace(adpath, "", 1)
             break
 
