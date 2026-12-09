@@ -74,7 +74,9 @@ def report_configuration():
         # On a free-threaded build, importing an extension that does not declare
         # GIL-free support turns the GIL back on for the whole process (CPython
         # warns once, naming the module). Say which mode this server really runs.
-        if sys._is_gil_enabled():
+        if sys.flags.gil == 1:
+            _logger.info("free-threading build: GIL enabled on request (PYTHON_GIL=1 or -X gil=1)")
+        elif sys._is_gil_enabled():
             _logger.warning("free-threading build: GIL enabled (an extension module re-enabled it)")
         else:
             _logger.info("free-threading build: GIL disabled")
