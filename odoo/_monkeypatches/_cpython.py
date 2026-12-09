@@ -11,8 +11,11 @@ from odoo.tools.safe_eval import _UNSAFE_ATTRIBUTES
 
 class MappingProxy(ctypes.Structure):
     # https://github.com/python/cpython/blob/0691bd860d3de0c1feb1566d99315a0a582c62a0/Objects/descrobject.c#L1031-L1034
+    # The struct is PyObject_HEAD followed by the mapping. The header is 16 bytes on
+    # the default build but 32 on the free-threaded one (ob_tid, ob_mutex, split
+    # refcounts), so size it from the running interpreter rather than assume it.
     _fields_ = [
-        ('_', 2 * ctypes.c_void_p),
+        ('_', ctypes.c_char * object.__basicsize__),
         ('mapping', ctypes.py_object)
     ]
 
