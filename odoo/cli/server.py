@@ -14,6 +14,7 @@ import atexit
 import logging
 import os
 import sys
+import sysconfig
 
 from psycopg2.errors import InsufficientPrivilege
 
@@ -69,6 +70,14 @@ def report_configuration():
             '.'.join(map(str, sys.version_info[:2])),
             '.'.join(map(str, odoo.release.MAX_PY_VERSION))
         )
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        # On a free-threaded build, importing an extension that does not declare
+        # GIL-free support turns the GIL back on for the whole process (CPython
+        # warns once, naming the module). Say which mode this server really runs.
+        if sys._is_gil_enabled():
+            _logger.warning("free-threading build: GIL enabled (an extension module re-enabled it)")
+        else:
+            _logger.info("free-threading build: GIL disabled")
 
 def rm_pid_file(main_pid):
     if config['pidfile'] and main_pid == os.getpid():
