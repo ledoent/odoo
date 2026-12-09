@@ -32,7 +32,8 @@ setup(
         'cryptography',
         'docutils',
         'geoip2',
-        'gevent',
+        # not on the free-threaded 3.15 build: see requirements.txt
+        "gevent; python_version < '3.15'",
         'greenlet',
         'h11',
         'idna',

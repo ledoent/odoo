@@ -14,7 +14,9 @@ freezegun==1.5.1 ; python_version >= '3.13'
 geoip2==2.9.0
 gevent==24.2.1 ; sys_platform != 'win32' and python_version >= '3.12' and python_version < '3.13'  # (Noble)
 gevent==24.11.1 ; sys_platform != 'win32' and python_version >= '3.13' and python_version < '3.15'  # (Trixie)
-gevent==26.9.0 ; sys_platform != 'win32' and python_version >= '3.15'  # (3.15) 24.11.1 has no 3.15 distribution
+# No gevent on 3.15: this branch's 3.15 is the free-threaded build, run in threaded mode.
+# gevent re-enables the GIL when imported, and sentry_sdk imports it at import time
+# whenever it is installed (its contextvars monkeypatch check).
 greenlet==3.0.3 ; sys_platform != 'win32' and python_version >= '3.12' and python_version < '3.13' # (Noble)
 greenlet==3.1.1 ; sys_platform != 'win32' and python_version >= '3.13' and python_version < '3.14'  # (Trixie)
 greenlet==3.3.2 ; sys_platform != 'win32' and python_version >= '3.14' and python_version < '3.15'  # (Resolute)
