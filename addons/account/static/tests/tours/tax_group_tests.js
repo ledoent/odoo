@@ -3,6 +3,15 @@ import { accountTourSteps } from "@account/js/tours/account";
 import { registry } from "@web/core/registry";
 import { stepUtils } from "@web_tour/tour_utils";
 
+// The tour's click can leave a different element active. Focus the
+// specific editable input before sending the same Hoot keystrokes.
+function editInput(value) {
+    return async function () {
+        this.anchor.focus();
+        await edit(value);
+    };
+}
+
 registry.category("web_tour.tours").add('account_tax_group', {
     steps: () => [
     ...accountTourSteps.goToAccountMenu("Go to Invoicing"),
@@ -26,18 +35,9 @@ registry.category("web_tour.tours").add('account_tax_group', {
     },
     // Set a vendor
     {
-        // The bill form can still be taking focus when the widget first appears.
-        content: "Focus the vendor field",
-        trigger: '.o_form_editable .o_field_res_partner_many2one[name="partner_id"] input:enabled',
-        run: "click",
-    },
-    {
         content: "Add vendor",
-        trigger: '.o_field_res_partner_many2one[name="partner_id"] input:focus:enabled',
-        // TourHelpers.edit clicks a second time and can move focus away.
-        async run() {
-            await edit("Account Tax Group Partner");
-        },
+        trigger: 'div.o_field_widget.o_field_res_partner_many2one[name="partner_id"] div input',
+        run: editInput("Account Tax Group Partner"),
     },
     {
         content: "Valid vendor",
@@ -69,7 +69,7 @@ registry.category("web_tour.tours").add('account_tax_group', {
     {
         content: "Select input",
         trigger: 'div[name="invoice_line_ids"] .o_selected_row div[name="product_id"] input',
-        run: "edit Account Tax Group Product",
+        run: editInput("Account Tax Group Product"),
     },
     {
         content: "Valid item",
@@ -79,7 +79,7 @@ registry.category("web_tour.tours").add('account_tax_group', {
     {
         content: "Set Bill Date",
         trigger: "input[data-field=invoice_date]",
-        run: "edit 2025-12-01",
+        run: editInput("2025-12-01"),
     },
     // Save account.move
     ...stepUtils.saveForm(),
@@ -113,7 +113,7 @@ registry.category("web_tour.tours").add('account_tax_group', {
     {
         content: "Change item quantity",
         trigger: 'div[name="invoice_line_ids"] tbody tr.o_data_row .o_list_number[name="quantity"] input',
-        run: "edit 2",
+        run: editInput("2"),
     },
     {
         content: "Valid the new value",
@@ -137,7 +137,11 @@ registry.category("web_tour.tours").add('account_tax_group', {
     {
         content: "Edit tax value",
         trigger: '.o_tax_group_edit_input input',
-        run: "edit 2 && click body",
+        async run(helpers) {
+            this.anchor.focus();
+            await edit("2");
+            await helpers.click("body");
+        },
     },
     {
         content: "Check new value of total",
