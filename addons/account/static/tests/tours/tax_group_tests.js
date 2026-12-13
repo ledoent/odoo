@@ -1,3 +1,4 @@
+import { edit } from "@odoo/hoot-dom";
 import { accountTourSteps } from "@account/js/tours/account";
 import { registry } from "@web/core/registry";
 import { stepUtils } from "@web_tour/tour_utils";
@@ -33,7 +34,10 @@ registry.category("web_tour.tours").add('account_tax_group', {
     {
         content: "Add vendor",
         trigger: '.o_field_res_partner_many2one[name="partner_id"] input:focus:enabled',
-        run: "edit Account Tax Group Partner",
+        // TourHelpers.edit clicks a second time and can move focus away.
+        async run() {
+            await edit("Account Tax Group Partner");
+        },
     },
     {
         content: "Valid vendor",
