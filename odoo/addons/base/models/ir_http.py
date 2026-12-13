@@ -146,6 +146,12 @@ class SignedIntConverter(NumberConverter):
     num_convert = int
 
 
+# Threaded mode can make the first call to a fresh rule's builder (after the
+# routing map is rebuilt) from several requests at once. One compiles and deletes
+# the inputs; the others then fail on `self.rule`. Held only for that first call.
+_lazy_builder_lock = threading.Lock()
+
+
 class LazyCompiledBuilder:
     def __init__(self, rule, _compile_builder, append_unknown):
         self.rule = rule
@@ -165,10 +171,12 @@ class LazyCompiledBuilder:
 
     def __call__(self, *args, **kwargs):
         if self._callable is None:
-            self._callable = self._compile_builder(self._append_unknown).__get__(self.rule, None)
-            del self.rule
-            del self._compile_builder
-            del self._append_unknown
+            with _lazy_builder_lock:
+                if self._callable is None:
+                    self._callable = self._compile_builder(self._append_unknown).__get__(self.rule, None)
+                    del self.rule
+                    del self._compile_builder
+                    del self._append_unknown
         return self._callable(*args, **kwargs)
 
 
