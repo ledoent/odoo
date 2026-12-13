@@ -25,8 +25,14 @@ registry.category("web_tour.tours").add('account_tax_group', {
     },
     // Set a vendor
     {
+        // The bill form can still be taking focus when the widget first appears.
+        content: "Focus the vendor field",
+        trigger: '.o_form_editable .o_field_res_partner_many2one[name="partner_id"] input:enabled',
+        run: "click",
+    },
+    {
         content: "Add vendor",
-        trigger: 'div.o_field_widget.o_field_res_partner_many2one[name="partner_id"] div input',
+        trigger: '.o_field_res_partner_many2one[name="partner_id"] input:focus:enabled',
         run: "edit Account Tax Group Partner",
     },
     {
