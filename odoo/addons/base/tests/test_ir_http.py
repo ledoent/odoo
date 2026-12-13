@@ -1,9 +1,12 @@
 import logging
 import re
+import threading
 import time
 
-from odoo.tests import tagged
+from odoo.tests import common, tagged
 from odoo.tests.common import TransactionCase
+
+from odoo.addons.base.models.ir_http import LazyCompiledBuilder
 
 _logger = logging.getLogger(__name__)
 
@@ -40,3 +43,34 @@ class TestIrHttpConverters(TransactionCase):
         ])
         converter = self.env['ir.http']._get_converters()['models'](None, 'res.partner')
         self.assertEqual(converter.to_url(partners), f"{partners[0].id},{partners[1].id}")
+
+
+class TestLazyCompiledBuilder(common.BaseCase):
+
+    def test_first_call_from_threads(self):
+        """Requests served by threads can make the first call to a rule's builder
+        at the same time; each must get the compiled builder, none an error."""
+        rule = object()
+
+        def compile_builder(append_unknown):
+            time.sleep(0.01)  # another thread gets past the None check meanwhile
+            return lambda bound_rule, *args: (bound_rule, append_unknown, args)
+
+        builder = LazyCompiledBuilder(rule, compile_builder, True)
+        barrier = threading.Barrier(8)
+        results, errors = [], []
+
+        def call():
+            barrier.wait()
+            try:
+                results.append(builder('x'))
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+
+        threads = [threading.Thread(target=call) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(results, [(rule, True, ('x',))] * 8)
