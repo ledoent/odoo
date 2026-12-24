@@ -70,7 +70,10 @@ createStringObject = create_string_object  # deprecated in 2.0, removed in 5.0
 # because some pdf won't fit into allocated memory
 # https://docs.python.org/3/library/zlib.html#zlib.decompressobj
 # ----------------------------------------------------------
-pypdf.filters.decompress = lambda data: decompressobj().decompress(data)
+# Recent pypdf handles this itself and caps the output size, which a crafted PDF
+# would otherwise use to exhaust memory: keep its implementation.
+if not hasattr(pypdf.filters, 'ZLIB_MAX_OUTPUT_LENGTH'):
+    pypdf.filters.decompress = lambda data: decompressobj().decompress(data)
 
 
 # monkey patch to discard unused arguments as the old arguments were not discarded in the transitional class
