@@ -35,18 +35,21 @@ _CONFDELTYPES = {
 }
 
 
-class _SQLMeta(type):
-    @staticmethod
-    def identifier(name: str, subname: str | None = None, to_flush: Field | None = None) -> SQL:
-        """ Return an SQL object that represents an identifier. """
-        assert name.isidentifier() or IDENT_RE.match(name), f"{name!r} invalid for SQL.identifier()"
-        if subname is None:
-            return SQL(f'"{name}"', to_flush=to_flush)  # pylint: disable=sql-injection
-        assert subname.isidentifier() or IDENT_RE.match(subname), f"{subname!r} invalid for SQL.identifier()"
-        return SQL(f'"{name}"."{subname}"', to_flush=to_flush)  # pylint: disable=sql-injection
+class _ClassOnly:
+    """ A static method that instances do not have, for the classes where an attribute of
+    an instance is the name of a field: ``table.identifier`` is a column. """
+    __slots__ = ('function',)
+
+    def __init__(self, function):
+        self.function = function
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self.function
+        raise AttributeError('identifier')  # so Python calls `__getattr__`
 
 
-class SQL(metaclass=_SQLMeta):
+class SQL:
     """ An object that wraps SQL code with its parameters, like::
 
         sql = SQL("UPDATE TABLE foo SET a = %s, b = %s", 'hello', 42)
@@ -80,6 +83,9 @@ class SQL(metaclass=_SQLMeta):
     within its parameters are themselves safe.
     """
     __slots__ = ()
+    # Do not give this class a metaclass. `isinstance(x, SQL)` runs several times for each
+    # SQL object, and with a metaclass Python looks up its `__instancecheck__` every time:
+    # slow, and on a free-threaded build all threads contend for that one method.
 
     @typing.overload
     def __new__[T: SQL](cls: type[T], *a, **kw) -> T:
@@ -93,6 +99,20 @@ class SQL(metaclass=_SQLMeta):
         if cls is SQL:
             cls = LiteralSQL  # noqa: PLW0642
         return object.__new__(cls)
+
+    @staticmethod
+    def identifier(name: str, subname: str | None = None, to_flush: Field | None = None) -> SQL:
+        """ Return an SQL object that represents an identifier. """
+        assert name.isidentifier() or IDENT_RE.match(name), f"{name!r} invalid for SQL.identifier()"
+        if subname is None:
+            return SQL(f'"{name}"', to_flush=to_flush)  # pylint: disable=sql-injection
+        assert subname.isidentifier() or IDENT_RE.match(subname), f"{subname!r} invalid for SQL.identifier()"
+        return SQL(f'"{name}"."{subname}"', to_flush=to_flush)  # pylint: disable=sql-injection
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if '__getattr__' in cls.__dict__ and 'identifier' not in cls.__dict__:
+            cls.identifier = _ClassOnly(SQL.identifier)
 
     _sql_tuple: tuple[str, tuple, tuple[Field, ...]]
     """ The tuple used to execute the query: (code, params, to_flush) """
