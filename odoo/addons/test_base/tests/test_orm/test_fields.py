@@ -32,6 +32,17 @@ class TestFields(TransactionCaseWithUserDemo, TransactionExpressionCase):
         # self.env.ref('test_base.discussion_0').with_context(active_test=False).participants -> 2 users
         self.env.ref('test_base.message_0_1').write({'author': self.user_demo.id})
 
+    def test_reading_a_field_allocates_no_cells(self):
+        # An inner function that uses the variables of these methods turns them into
+        # cells, which Python then allocates on every call: for every field read.
+        for method in (
+            fields.Field.__get__,
+            fields.Char.convert_to_record,
+            fields.Many2one.__get__,
+            fields.Many2one.convert_to_record,
+        ):
+            self.assertFalse(method.__code__.co_cellvars, method.__qualname__)
+
     def test_00_basics(self):
         """ test accessing new fields """
         # find a discussion

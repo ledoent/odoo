@@ -159,56 +159,65 @@ class BaseString(Field[str | typing.Literal[False]]):
             and record.env.context.get('edit_translations')
             and (translated_terms := ParsedTranslation(self, value).terms)
         ):
-            field_ = self
-            record_ = record
-            while not field_.store and field_.related:
-                record_ = record_.mapped(field_.related.rsplit('.', 1)[0])[:1]
-                field_ = field_.related_field
-            if field_ is not self:
-                return field_.convert_to_record(value, record_)
+            return self._convert_to_editable_translation(value, record, translated_terms)
+        return value
 
-            base_lang = record._get_base_lang()
-            lang = record.env.lang or 'en_US'
-            delay_translation = value != record.with_context(edit_translations=None, check_translations=None, lang=lang)[self.name]
+    def _convert_to_editable_translation(self, value, record, translated_terms):
+        """ Wrap each term of ``value`` for the translation editor.
 
-            if lang != base_lang:
-                base_value = record.with_context(edit_translations=None, check_translations=True, lang=base_lang)[self.name]
-                base_terms = ParsedTranslation(self, base_value).terms
-                if len(base_terms) != len(translated_terms):
-                    # term number mismatch, ignore all translations
-                    value = base_value
-                    translated_terms = base_terms
-                get_base = dict(zip(translated_terms, base_terms)).__getitem__
+        This is not in :meth:`convert_to_record` because the inner functions there would
+        turn its variables into cells, to be allocated for every value read.
+        """
+        field_ = self
+        record_ = record
+        while not field_.store and field_.related:
+            record_ = record_.mapped(field_.related.rsplit('.', 1)[0])[:1]
+            field_ = field_.related_field
+        if field_ is not self:
+            return field_.convert_to_record(value, record_)
+
+        base_lang = record._get_base_lang()
+        lang = record.env.lang or 'en_US'
+        delay_translation = value != record.with_context(edit_translations=None, check_translations=None, lang=lang)[self.name]
+
+        if lang != base_lang:
+            base_value = record.with_context(edit_translations=None, check_translations=True, lang=base_lang)[self.name]
+            base_terms = ParsedTranslation(self, base_value).terms
+            if len(base_terms) != len(translated_terms):
+                # term number mismatch, ignore all translations
+                value = base_value
+                translated_terms = base_terms
+            get_base = dict(zip(translated_terms, base_terms)).__getitem__
+        else:
+            get_base = lambda term: term
+
+        translations = dict(self._get_stored_translations(record))
+
+        # use a wrapper to let the frontend js code identify each term and
+        # its metadata in the 'edit_translations' context
+        def translate_func(term):
+            source_term = get_base(term)
+            if lang == base_lang or (source_term != term and lang in translations):
+                translation_state = 'translated'
             else:
-                get_base = lambda term: term
+                translation_state = 'to_translate'
 
-            translations = dict(self._get_stored_translations(record))
+            translation_source_sha = sha256(source_term.encode()).hexdigest()
 
-            # use a wrapper to let the frontend js code identify each term and
-            # its metadata in the 'edit_translations' context
-            def translate_func(term):
-                source_term = get_base(term)
-                if lang == base_lang or (source_term != term and lang in translations):
-                    translation_state = 'translated'
-                else:
-                    translation_state = 'to_translate'
-
-                translation_source_sha = sha256(source_term.encode()).hexdigest()
-
-                return (
-                    '<span '
-                        f'''{'class="o_delay_translation" ' if delay_translation else ''}'''
-                        f'data-oe-model="{markup_escape(record._name)}" '
-                        f'data-oe-id="{markup_escape(record.id)}" '
-                        f'data-oe-field="{markup_escape(self.name)}" '
-                        f'data-oe-translation-state="{translation_state}" '
-                        f'data-oe-translation-source-sha="{translation_source_sha}"'
-                    '>'
-                        f'{term}'
-                    '</span>'
-                )
-            # pylint: disable=not-callable
-            value = self.translate(translate_func, value)
+            return (
+                '<span '
+                    f'''{'class="o_delay_translation" ' if delay_translation else ''}'''
+                    f'data-oe-model="{markup_escape(record._name)}" '
+                    f'data-oe-id="{markup_escape(record.id)}" '
+                    f'data-oe-field="{markup_escape(self.name)}" '
+                    f'data-oe-translation-state="{translation_state}" '
+                    f'data-oe-translation-source-sha="{translation_source_sha}"'
+                '>'
+                    f'{term}'
+                '</span>'
+            )
+        # pylint: disable=not-callable
+        value = self.translate(translate_func, value)
         return value
 
     def convert_to_write(self, value, record):

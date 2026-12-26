@@ -1953,15 +1953,7 @@ class Field[T]:
         elif self.type == 'many2one' and self.delegate and not record_id:
             # parent record of a new record: new record, with the same
             # values as record for the corresponding inherited fields
-            def is_inherited_field(name):
-                field = record._fields[name]
-                return field.inherited and field.related.split('.')[0] == self.name
-
-            parent = record.env[self.comodel_name].new({
-                name: value
-                for name, value in record._cache.items()
-                if is_inherited_field(name)
-            })
+            parent = self._new_delegate_parent(record)
             # in case the delegate field has inverse one2many fields, this
             # updates the inverse fields as well
             value = self.convert_to_cache(parent, record, validate=False)
@@ -1990,6 +1982,22 @@ class Field[T]:
             value = field_cache[record_id]
 
         return self.convert_to_record(value, record)
+
+    def _new_delegate_parent(self, record: BaseModel) -> BaseModel:
+        """ Return a new parent for the new record ``record``, with its inherited values.
+
+        This is not in :meth:`__get__` because the inner function there would turn
+        ``self`` and ``record`` into cells, to be allocated for every field read.
+        """
+        def is_inherited_field(name):
+            field = record._fields[name]
+            return field.inherited and field.related.split('.')[0] == self.name
+
+        return record.env[self.comodel_name].new({
+            name: value
+            for name, value in record._cache.items()
+            if is_inherited_field(name)
+        })
 
     def __set__(self, records: BaseModel, value) -> None:
         """ set the value of field ``self`` on ``records`` """
