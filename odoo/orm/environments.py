@@ -106,7 +106,8 @@ class Environment(Mapping[str, "BaseModel"]):
 
     def __getitem__(self, model_name: str) -> BaseModel:
         """ Return an empty recordset from the given model. """
-        return self.registry[model_name](self, (), ())
+        # not `self.registry[model_name]`, which is a call to a method in Python
+        return self.registry.models[model_name](self, (), ())
 
     def __iter__(self):
         """ Return an iterator on model names. """
