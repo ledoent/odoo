@@ -191,7 +191,7 @@ class Date(BaseDate[date]):
         :return: a string representing ``value`` in the server's date format, if ``value`` is of
             type :class:`datetime`, the hours, minute, seconds, tzinfo will be truncated.
         """
-        return value.strftime(DATE_FORMAT) if value else False
+        return date_utils.date_to_string(value) if value else False
 
     def convert_to_cache(self, value, records, validate=True):
         return self.to_date(value)
@@ -277,7 +277,7 @@ class Datetime(BaseDate[datetime]):
             if ``value`` is of type :class:`date`,
             the time portion will be midnight (00:00:00).
         """
-        return value.strftime(DATETIME_FORMAT) if value else False
+        return date_utils.datetime_to_string(value) if value else False
 
     def expression_getter(self, field_expr: str) -> Callable[[BaseModel], typing.Any]:
         if field_expr == self.name:
