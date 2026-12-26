@@ -11,6 +11,7 @@ from . import (
     test_i18n,
     test_image,
     test_intervals,
+    test_json,
     test_mail,
     test_mimetypes,
     test_misc,

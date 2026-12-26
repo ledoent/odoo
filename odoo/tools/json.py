@@ -5,6 +5,7 @@ import re
 
 import markupsafe
 from .binary import BinaryValue
+from .date_utils import date_to_string, datetime_to_string
 from .func import lazy
 
 JSON_SCRIPTSAFE_MAPPER = {
@@ -59,11 +60,10 @@ scriptsafe = JSON()
 
 
 def json_default(obj):
-    from odoo import fields  # noqa: PLC0415
     if isinstance(obj, datetime):
-        return fields.Datetime.to_string(obj)
+        return datetime_to_string(obj)
     if isinstance(obj, date):
-        return fields.Date.to_string(obj)
+        return date_to_string(obj)
     if isinstance(obj, lazy):
         return obj._value
     if isinstance(obj, Mapping):
@@ -72,7 +72,10 @@ def json_default(obj):
         return obj.decode()
     if isinstance(obj, BinaryValue):
         return obj.content.decode()
-    if isinstance(obj, fields.Domain):
+    # Only here: this runs for every date in a response, and an import statement takes
+    # locks that all threads share.
+    from odoo.fields import Domain  # noqa: PLC0415
+    if isinstance(obj, Domain):
         return list(obj)
     if (as_dict_func := getattr(obj, 'as_dict', None)) and callable(as_dict_func):
         return as_dict_func()
