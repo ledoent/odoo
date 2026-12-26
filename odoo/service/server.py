@@ -639,6 +639,7 @@ class ThreadedServer(CommonServer):
                     else:
                         time.sleep(1)
                 else:
+                    Registry.freeze()
                     time.sleep(SLEEP_INTERVAL)
         except KeyboardInterrupt:
             pass

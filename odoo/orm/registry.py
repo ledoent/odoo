@@ -12,6 +12,7 @@ import threading
 import time
 import typing
 import warnings
+import weakref
 from collections import defaultdict, deque
 from collections.abc import Mapping
 from contextlib import closing, ExitStack
@@ -95,6 +96,8 @@ class Registry(Mapping[str, type["BaseModel"]]):
     idle_timeout = 0
     registries = LRU[str, "Registry"](42)  # random default value
     """ A mapping from database names to registries. """
+    _instances: list[weakref.ref[Registry]] = []
+    """ All registries that are not freed yet, also the ones that were replaced. """
 
     def __new__(cls, db_name: str):
         """ Return the registry for the given database name."""
@@ -158,6 +161,7 @@ class Registry(Mapping[str, type["BaseModel"]]):
         from odoo.modules.module import Manifest  # noqa: PLC0415
 
         t0 = time.time()
+        gc.unfreeze()  # a registry that this one replaces must be freed
         registry: Registry = object.__new__(cls)
         registry.init(db_name)
         first_registry = not cls.registries
@@ -282,11 +286,14 @@ class Registry(Mapping[str, type["BaseModel"]]):
         registry.ready = True
         registry.last_used = time.monotonic()
 
-        _logger.info("Registry loaded in %.3fs", time.time() - t0)
         cls._drop_idle()
+        cls.freeze()
+        _logger.info("Registry loaded in %.3fs", time.time() - t0)
         return registry
 
     def init(self, db_name: str, models_to_check: OrderedSet[str] | None = None) -> None:
+        Registry._instances = [ref for ref in Registry._instances if ref() is not None]
+        Registry._instances.append(weakref.ref(self))
         self.loaded = False
         self.ready = False
         self.last_used = time.monotonic()
@@ -364,13 +371,34 @@ class Registry(Mapping[str, type["BaseModel"]]):
     def delete(cls, db_name: str) -> None:
         """ Delete the registry linked to a given database. """
         if db_name in cls.registries:  # pylint: disable=unsupported-membership-test
+            gc.unfreeze()
             del cls.registries[db_name]  # pylint: disable=unsupported-delete-operation
 
     @classmethod
     @locked
     def delete_all(cls):
         """ Delete all the registries. """
+        gc.unfreeze()
         cls.registries.clear()
+
+    @classmethod
+    def freeze(cls) -> None:
+        """ Keep the registries out of the garbage collections of a free-threaded build.
+
+        Do nothing as long as a registry that was replaced or dropped is in use, by a
+        request that started before for instance: once frozen, it would never be freed.
+        That is why the threaded server calls this again every minute.
+        """
+        def is_old_one_in_use():
+            alive = [registry for ref in cls._instances if (registry := ref()) is not None]
+            return len(alive) > len(cls.registries)
+
+        # do not wait for a registry that is loading: that ends with a call to this
+        if gc.freeze_helps() and cls._lock.acquire(blocking=False):
+            try:
+                gc.freeze(unless=is_old_one_in_use)
+            finally:
+                cls._lock.release()
 
     @classmethod
     @locked

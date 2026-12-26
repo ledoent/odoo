@@ -22,6 +22,8 @@ collected.
 import contextlib
 import gc
 import logging
+import sys
+from collections.abc import Callable
 from time import thread_time_ns as _gc_time
 
 _logger = logging.getLogger('gc')
@@ -90,6 +92,44 @@ def gc_info():
         'count': stats,
         'thresholds': (gc.get_count(), gc.get_threshold()),
     }
+
+
+_frozen = False
+
+
+def freeze_helps() -> bool:
+    """Whether :func:`freeze` would do something useful now.
+
+    Only when threads run without the GIL. There a collection has no generations and
+    stops every thread while it goes through all objects, and most of those are the
+    registry, which stays. With the GIL, the generations avoid most of that work.
+    """
+    # not `gc.get_freeze_count()`, which goes through all objects itself
+    return not _frozen and not getattr(sys, '_is_gil_enabled', lambda: True)()
+
+
+def freeze(unless: Callable[[], bool] = lambda: False):
+    """Collect the garbage, then leave all other objects out of later collections.
+
+    A frozen object in a reference cycle is never freed. So do nothing if ``unless``
+    says, after the collection, that something that must go is still there, and call
+    :func:`unfreeze` before dropping more.
+    """
+    global _frozen  # noqa: PLW0603
+    if not freeze_helps():
+        return
+    gc.collect()
+    if not unless():
+        gc.freeze()
+        _frozen = True
+
+
+def unfreeze():
+    """Let the garbage collector see the objects of :func:`freeze` again."""
+    global _frozen  # noqa: PLW0603
+    if _frozen:
+        gc.unfreeze()
+        _frozen = False
 
 
 @contextlib.contextmanager
