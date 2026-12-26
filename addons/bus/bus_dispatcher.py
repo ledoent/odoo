@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import logging
 import math
 import os
@@ -285,21 +286,27 @@ class BusDispatcher(threading.Thread):
             with self._start_lock:
                 if self.is_alive():
                     return
-                self.start()
-                if not odoo.evented:
-                    pool_size = self.THREADED_POOL_SIZE
-                else:
-                    available_cursors = config["db_maxconn_gevent"] or config["db_maxconn"]
-                    reserved = math.ceil(available_cursors * self.RESERVE_CURSORS_RATIO)
-                    # -1 for the listener's persistent cursor on `db_system`.
-                    pool_size = max(1, available_cursors - reserved - 1)
-                _logger.info("Bus: starting %d dispatch workers", pool_size)
-                for i in range(pool_size):
-                    threading.Thread(
-                        target=self._worker_run,
-                        daemon=True,
-                        name=f"{__name__}.BusDispatcherWorker-{i}",
-                    ).start()
+                # The first websocket request starts these threads. On a free-threaded build
+                # a thread inherits the context of the one that starts it: that request,
+                # with its environment and registry, would stay until the server stops.
+                contextvars.Context().run(self._start_threads)
+
+    def _start_threads(self):
+        self.start()
+        if not odoo.evented:
+            pool_size = self.THREADED_POOL_SIZE
+        else:
+            available_cursors = config["db_maxconn_gevent"] or config["db_maxconn"]
+            reserved = math.ceil(available_cursors * self.RESERVE_CURSORS_RATIO)
+            # -1 for the listener's persistent cursor on `db_system`.
+            pool_size = max(1, available_cursors - reserved - 1)
+        _logger.info("Bus: starting %d dispatch workers", pool_size)
+        for i in range(pool_size):
+            threading.Thread(
+                target=self._worker_run,
+                daemon=True,
+                name=f"{__name__}.BusDispatcherWorker-{i}",
+            ).start()
 
     def _run_with_retry(self, fn: Callable[[], None], label: str):
         while not stop_event.is_set():
