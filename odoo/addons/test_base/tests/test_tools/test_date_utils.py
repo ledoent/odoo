@@ -13,6 +13,8 @@ from odoo.fields import Datetime
 from odoo.tools.date_utils import (
     add,
     date_range,
+    date_to_string,
+    datetime_to_string,
     end_of,
     float_to_time,
     get_fiscal_year,
@@ -150,6 +152,27 @@ class TestDateUtils(TransactionCase):
         # invalid
         with self.assertRaises(ValueError):
             end_of(dt, 'crap')
+
+    def test_to_string(self):
+        plus_two = timezone(timedelta(hours=2))
+        for value in (
+            date(2026, 1, 2),
+            date(999, 1, 2),
+            datetime(2026, 1, 2),
+            datetime(2026, 1, 2, 3, 4, 5, 678901),
+            datetime(2026, 1, 2, 23, 59, 59, tzinfo=plus_two),
+        ):
+            with self.subTest(value=value):
+                year = f"{value.year:04}"  # strftime leaves the zeros out on some platforms
+                self.assertEqual(date_to_string(value), year + value.strftime('-%m-%d'))
+                self.assertEqual(
+                    datetime_to_string(value),
+                    year + value.strftime('-%m-%d %H:%M:%S'),
+                )
+        with freeze_time('2026-01-02 03:04:05'):
+            self.assertEqual(date_to_string(date.today()), '2026-01-02')
+            self.assertEqual(datetime_to_string(datetime.now()), '2026-01-02 03:04:05')
+            self.assertEqual(datetime_to_string(date.today()), '2026-01-02 00:00:00')
 
     def test_parse_iso_date(self):
         self.assertEqual(parse_iso_date('2024-01-05'), date(2024, 1, 5))
