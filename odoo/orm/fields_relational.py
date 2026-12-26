@@ -40,8 +40,10 @@ class _Relational(Field[BaseModel]):
 
     def __get__(self, records: BaseModel, owner=None):
         # base case: do the regular access
+        # `Field.__get__` and not `super()`, which looks up the method on every call, and
+        # makes the threads of a free-threaded build contend for it
         if records is None or len(records._ids) <= 1:
-            return super().__get__(records, owner)
+            return Field.__get__(self, records, owner)
 
         # check field access
         env = records.env
@@ -64,7 +66,7 @@ class _Relational(Field[BaseModel]):
                 vals.append(field_cache[record_id])
             except KeyError:
                 remaining = records.__class__(env, (record_id,), records._prefetch_ids)
-                super().__get__(remaining, owner)
+                Field.__get__(self, remaining, owner)
                 # we have the record now
                 vals.append(field_cache[record_id])
 
@@ -354,13 +356,13 @@ class Many2one(_Relational):
         # use registry to avoid creating a recordset for the model
         ids = () if value is None else (value,)
         prefetch_ids = Prefetch.relational(self, record)
-        return record.pool[self.comodel_name](record.env, ids, prefetch_ids)
+        return record.pool.models[self.comodel_name](record.env, ids, prefetch_ids)
 
     def convert_to_record_multi(self, values, records):
         # return the ids as a recordset without duplicates
         ids = tuple(unique(id_ for id_ in values if id_ is not None))
         prefetch_ids = Prefetch.relational(self, records, ids)
-        return records.pool[self.comodel_name](records.env, ids, prefetch_ids)
+        return records.pool.models[self.comodel_name](records.env, ids, prefetch_ids)
 
     def convert_to_read(self, value, record, use_display_name=True):
         if use_display_name and value:
