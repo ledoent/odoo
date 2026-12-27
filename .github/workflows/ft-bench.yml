@@ -1,0 +1,54 @@
+# Odoo with worker processes against Odoo with threads on free-threaded Python 3.15,
+# on Intel/AMD and on Arm. Demo data only. Results are in the job summary and the log.
+name: ft-bench
+on:
+  push:
+    branches: ["ft-amd64-bench-*"]
+permissions:
+  contents: read
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        run: [1, 2]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install both Pythons with the libraries each needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql libpq-dev libldap2-dev libsasl2-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev >/dev/null
+          pipx install uv==0.14.0
+          grep -v '^python-ldap' ft_bench/requirements-gil.txt > /tmp/gil.txt
+          grep -v '^python-ldap' requirements.txt > /tmp/ft.txt
+          uv venv -q -p 3.15.3 /tmp/gil & uv venv -q -p 3.15.3+freethreaded /tmp/ft & wait
+          uv pip install -q -p /tmp/gil -r /tmp/gil.txt & a=$!
+          uv pip install -q -p /tmp/ft -r /tmp/ft.txt & b=$!
+          wait $a; wait $b
+          /tmp/gil/bin/python -VV; /tmp/ft/bin/python -VV
+      - name: Demo database
+        run: |
+          sudo service postgresql start
+          sudo -u postgres psql -qc "CREATE ROLE bench LOGIN CREATEDB PASSWORD 'bench'"
+          sudo -u postgres psql -qc "ALTER SYSTEM SET max_connections = 300" -c "ALTER SYSTEM SET shared_buffers = '1GB'"
+          sudo service postgresql restart
+          export ODOO="--addons-path=addons,odoo/addons --db_host=127.0.0.1 -r bench -w bench -d ftbench --db-filter=^ftbench$ --data-dir=/tmp/data"
+          echo "ODOO=$ODOO" >> "$GITHUB_ENV"
+          /tmp/gil/bin/python -W ignore odoo-bin $ODOO -i sale_management,stock --with-demo --stop-after-init --log-level=warn
+          /tmp/gil/bin/python -W ignore odoo-bin shell $ODOO --no-http --log-level=error < ft_bench/setup_data.py > /tmp/out
+          sed -n 's/^TARGETS//p' /tmp/out > /tmp/targets.json; test -s /tmp/targets.json
+          sudo -u postgres psql -qd ftbench -c "VACUUM ANALYZE"
+      - name: Measure
+        run: |
+          S="$ODOO --max-cron-threads=0 --limit-time-real=1200 --limit-time-cpu=600 --limit-memory-hard=0 --limit-memory-soft=0 --log-level=warn"
+          /tmp/ft/bin/python ft_bench/bench.py --targets /tmp/targets.json \
+            --server "processes=/tmp/gil/bin/python -W ignore odoo-bin $S --workers=4 --db_maxconn=32" \
+            --server "threads=env ODOO_MAX_HTTP_THREADS=48 /tmp/ft/bin/python odoo-bin $S --workers=0 --db_maxconn=128" \
+            | tee /tmp/result
+          { echo "$(nproc) CPUs, $(lscpu | sed -n 's/^Model name: *//p' | head -1), $(uname -m)"; sed -n '/^| workload/,$p' /tmp/result; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Server logs
+        if: always()
+        run: grep -h "GIL\|Traceback\|ERROR" /tmp/server-*.log | cut -c1-200 | sort | uniq -c | sort -rn | head -20
