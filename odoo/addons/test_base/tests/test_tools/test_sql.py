@@ -136,6 +136,9 @@ class TestSQL(BaseCase):
         with self.assertRaises(AssertionError):
             sql = SQL.identifier('foo', 'ba"r')
 
+    def test_sql_has_no_metaclass(self):
+        self.assertIs(type(SQL), type, "isinstance(x, SQL) becomes slow and contended")
+
     def test_sql_with_sql_parameters(self):
         sql = SQL("SELECT id FROM table WHERE foo=%s AND %s", 1, SQL("bar=%s", 2))
         code, params, _flush = sql._sql_tuple

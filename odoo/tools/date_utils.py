@@ -112,6 +112,24 @@ def to_timezone(tz: tzinfo | None) -> Callable[[datetime], datetime]:
     return lambda dt: dt.astimezone(tz)
 
 
+def date_to_string(value: date) -> str:
+    """ Format a date, or the date of a datetime, as ``YYYY-MM-DD``.
+
+    The same text as ``strftime`` gives, but ``strftime`` imports ``time.strftime`` on
+    every call, and on a free-threaded build the threads wait for each other there.
+    """
+    return date.isoformat(value)
+
+
+def datetime_to_string(value: date) -> str:
+    """ Format a datetime as ``YYYY-MM-DD HH:MM:SS``, without its timezone and
+    microseconds. The time of a date is midnight. See :func:`date_to_string`.
+    """
+    if isinstance(value, datetime):
+        return datetime.isoformat(value, ' ', 'seconds')[:19]
+    return f"{date.isoformat(value)} 00:00:00"
+
+
 def parse_iso_date(value: str) -> date | datetime:
     """ Parse a ISO encoded string to a date or datetime.
 
