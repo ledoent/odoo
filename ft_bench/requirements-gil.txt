@@ -25,7 +25,7 @@ idna==3.6 ; python_version >= '3.12' and python_version < '3.15'
 idna==3.15 ; python_version >= '3.15'  # (3.15) clears the pip-audit advisories on 3.6
 Jinja2==3.1.2 ; python_version > '3.10' and python_version < '3.15'
 Jinja2==3.1.6 ; python_version >= '3.15'  # (3.15) clears the pip-audit advisories on 3.1.2
-libsass==0.22.0 ; python_version >= '3.11'  # (Noble) Mostly to have a wheel package
+libsass @ git+https://github.com/ledoent/libsass-python@6e72a0dae39647f1ef082614961909b773e209e6 ; python_version >= '3.15'  # (3.15t) 0.23.0 + free-threading port; upstream archived, abi3 build fails on 3.15t
 lxml==5.2.1; python_version >= '3.12' and python_version < '3.13'  # (Noble - removed html clean)
 lxml==5.4.0; python_version >= '3.13' and python_version < '3.14'  # (Trixie)
 lxml==6.0.2; python_version >= '3.14' and python_version < '3.15'  # (Resolute)
